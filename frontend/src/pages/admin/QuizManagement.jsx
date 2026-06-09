@@ -8,8 +8,10 @@ const QuizManagement = () => {
   const navigate = useNavigate();
   
   const [quiz, setQuiz] = useState(null);
+  const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [toastMessage, setToastMessage] = useState('');
 
   // Create Quiz Form State
   const [quizTitle, setQuizTitle] = useState('');
@@ -26,6 +28,21 @@ const QuizManagement = () => {
     explanation: ''
   });
   const [addingQuestion, setAddingQuestion] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState(null);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3000);
+  };
+
+  const fetchQuestions = async (quizId) => {
+    try {
+      const response = await api.get(`/quizzes/admin/${quizId}/questions`);
+      setQuestions(response.data);
+    } catch (err) {
+      console.error('Failed to fetch questions:', err);
+    }
+  };
 
   const fetchQuiz = async () => {
     try {
@@ -33,6 +50,9 @@ const QuizManagement = () => {
       const response = await api.get(`/quizzes/module/${moduleId}`);
       // If quiz doesn't exist, this might return 404. We'll handle it below.
       setQuiz(response.data);
+      if (response.data && response.data.quiz_id) {
+        fetchQuestions(response.data.quiz_id);
+      }
       setError(null);
     } catch (err) {
       if (err.response?.status === 404) {
@@ -70,7 +90,13 @@ const QuizManagement = () => {
     
     setAddingQuestion(true);
     try {
-      await createQuestion({ ...questionData, quiz_id: quiz.quiz_id });
+      if (editingQuestionId) {
+        await api.put(`/quizzes/question/${editingQuestionId}`, questionData);
+        showToast('Question updated successfully');
+      } else {
+        await createQuestion({ ...questionData, quiz_id: quiz.quiz_id });
+        showToast('Question added successfully');
+      }
       // Reset form
       setQuestionData({
         question: '',
@@ -81,11 +107,41 @@ const QuizManagement = () => {
         correct_answer: 'A',
         explanation: ''
       });
-      fetchQuiz(); // Re-fetch to show new question
+      setEditingQuestionId(null);
+      fetchQuestions(quiz.quiz_id); // Re-fetch to show new question
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to add question.');
+      alert(err.response?.data?.message || 'Failed to add/update question.');
     } finally {
       setAddingQuestion(false);
+    }
+  };
+
+  const handleEditClick = (q) => {
+    setEditingQuestionId(q.id);
+    setQuestionData({
+      question: q.question,
+      option_a: q.option_a,
+      option_b: q.option_b,
+      option_c: q.option_c,
+      option_d: q.option_d,
+      correct_answer: q.correct_answer,
+      explanation: q.explanation
+    });
+    // Scroll to top where the form is
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteQuestion = async (id) => {
+    if (window.confirm('Are you sure you want to delete this question?')) {
+      try {
+        await api.delete(`/quizzes/question/${id}`);
+        showToast('Question deleted successfully');
+        if (quiz?.quiz_id) {
+          fetchQuestions(quiz.quiz_id);
+        }
+      } catch (err) {
+        alert(err.response?.data?.message || 'Failed to delete question.');
+      }
     }
   };
 
@@ -147,13 +203,15 @@ const QuizManagement = () => {
               </div>
               <div className="text-center bg-white/20 p-4 rounded-xl">
                 <p className="text-sm font-bold uppercase tracking-wider text-primary-soft mb-1">Total Questions</p>
-                <p className="text-3xl font-bold">{quiz.questions?.length || 0}</p>
+                <p className="text-3xl font-bold">{questions?.length || 0}</p>
               </div>
             </div>
 
             {/* ADD QUESTION FORM */}
             <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 mb-8">
-              <h3 className="text-xl font-bold text-primary-dark mb-6 border-b border-gray-100 pb-4">Add New Question</h3>
+              <h3 className="text-xl font-bold text-primary-dark mb-6 border-b border-gray-100 pb-4">
+                {editingQuestionId ? 'Edit Question' : 'Add New Question'}
+              </h3>
               <form onSubmit={handleAddQuestion} className="space-y-6">
                 <div>
                   <label className="block text-sm font-bold text-text mb-2">Question Text</label>
@@ -238,6 +296,26 @@ const QuizManagement = () => {
                 </div>
 
                 <div className="flex justify-end pt-4">
+                  {editingQuestionId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingQuestionId(null);
+                        setQuestionData({
+                          question: '',
+                          option_a: '',
+                          option_b: '',
+                          option_c: '',
+                          option_d: '',
+                          correct_answer: 'A',
+                          explanation: ''
+                        });
+                      }}
+                      className="mr-4 px-6 py-3 font-bold rounded-xl shadow-sm transition bg-gray-200 text-text hover:bg-gray-300"
+                    >
+                      Cancel
+                    </button>
+                  )}
                   <button 
                     type="submit"
                     disabled={addingQuestion}
@@ -245,28 +323,47 @@ const QuizManagement = () => {
                       addingQuestion ? 'bg-gray-400 text-white cursor-not-allowed' : 'bg-primary text-white hover:bg-primary-dark hover:-translate-y-1'
                     }`}
                   >
-                    {addingQuestion ? 'Adding...' : 'Add Question'}
+                    {addingQuestion ? (editingQuestionId ? 'Saving...' : 'Adding...') : (editingQuestionId ? 'Save Changes' : 'Add Question')}
                   </button>
                 </div>
               </form>
             </div>
 
-            {/* EXISTING QUESTIONS PREVIEW */}
-            {quiz.questions && quiz.questions.length > 0 && (
+            {/* QUESTION BANK */}
+            {questions && questions.length > 0 && (
               <div className="bg-card rounded-2xl p-8 shadow-sm border border-primary-light/30">
-                <h3 className="text-xl font-bold text-primary-dark mb-6">Current Questions</h3>
-                <div className="space-y-4">
-                  {quiz.questions.map((q, idx) => (
-                    <div key={q.id} className="p-4 bg-white border border-gray-200 rounded-xl">
-                      <p className="font-bold text-text mb-2"><span className="text-primary mr-2">{idx + 1}.</span> {q.question}</p>
-                      <div className="grid grid-cols-2 gap-2 text-sm text-text/80 mb-3">
-                        <div className={q.correct_answer === 'A' ? 'font-bold text-green-600' : ''}>A: {q.option_a}</div>
-                        <div className={q.correct_answer === 'B' ? 'font-bold text-green-600' : ''}>B: {q.option_b}</div>
-                        <div className={q.correct_answer === 'C' ? 'font-bold text-green-600' : ''}>C: {q.option_c}</div>
-                        <div className={q.correct_answer === 'D' ? 'font-bold text-green-600' : ''}>D: {q.option_d}</div>
+                <h3 className="text-xl font-bold text-primary-dark mb-6">Question Bank</h3>
+                <div className="space-y-6">
+                  {questions.map((q, idx) => (
+                    <div key={q.id} className="p-6 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition">
+                      <div className="flex flex-col md:flex-row justify-between items-start mb-4">
+                        <p className="font-bold text-lg text-text"><span className="text-primary mr-2">Q{idx + 1}.</span> {q.question}</p>
+                        <div className="flex space-x-3 mt-4 md:mt-0 md:ml-4 flex-shrink-0">
+                          <button
+                            onClick={() => handleEditClick(q)}
+                            className="px-4 py-2 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 transition shadow-sm"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteQuestion(q.id)}
+                            className="px-4 py-2 bg-red-500 text-white text-sm font-bold rounded-lg hover:bg-red-600 transition shadow-sm"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-xs bg-gray-50 p-2 rounded text-text/70 italic border border-gray-100">
-                        <span className="font-bold text-primary mr-1">Explanation:</span> {q.explanation}
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-text/80 mb-4">
+                        <div className={`p-3 rounded-lg border ${q.correct_answer === 'A' ? 'border-green-500 bg-green-50 font-bold text-green-700' : 'border-gray-200 bg-gray-50'}`}>A: {q.option_a}</div>
+                        <div className={`p-3 rounded-lg border ${q.correct_answer === 'B' ? 'border-green-500 bg-green-50 font-bold text-green-700' : 'border-gray-200 bg-gray-50'}`}>B: {q.option_b}</div>
+                        <div className={`p-3 rounded-lg border ${q.correct_answer === 'C' ? 'border-green-500 bg-green-50 font-bold text-green-700' : 'border-gray-200 bg-gray-50'}`}>C: {q.option_c}</div>
+                        <div className={`p-3 rounded-lg border ${q.correct_answer === 'D' ? 'border-green-500 bg-green-50 font-bold text-green-700' : 'border-gray-200 bg-gray-50'}`}>D: {q.option_d}</div>
+                      </div>
+                      
+                      <div className="text-sm bg-blue-50/50 p-4 rounded-lg text-text/80 border border-blue-100">
+                        <p className="mb-1"><span className="font-bold text-primary">Correct Answer:</span> Option {q.correct_answer}</p>
+                        <p><span className="font-bold text-primary">Explanation:</span> {q.explanation}</p>
                       </div>
                     </div>
                   ))}
@@ -276,6 +373,13 @@ const QuizManagement = () => {
           </div>
         )}
       </div>
+
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 bg-primary-dark text-white px-6 py-4 rounded-xl shadow-2xl font-bold z-50 flex items-center space-x-3 transition-opacity">
+          <svg className="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

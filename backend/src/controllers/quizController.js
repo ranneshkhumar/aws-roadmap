@@ -408,9 +408,123 @@ const getQuizReview = async (req, res) => {
   }
 };
 
+const getQuestionsForAdmin = async (req, res) => {
+  try {
+    const { quizId } = req.params;
+
+    const result = await pool.query(
+      `
+      SELECT
+        id,
+        question,
+        option_a,
+        option_b,
+        option_c,
+        option_d,
+        correct_answer,
+        explanation
+      FROM questions
+      WHERE quiz_id = $1
+      ORDER BY created_at
+      `,
+      [quizId]
+    );
+
+    res.status(200).json(result.rows);
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Server error"
+    });
+  }
+};
+
+const updateQuestion = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const {
+      question,
+      option_a,
+      option_b,
+      option_c,
+      option_d,
+      correct_answer,
+      explanation
+    } = req.body;
+
+    const result = await pool.query(
+      `
+      UPDATE questions
+      SET
+        question = $1,
+        option_a = $2,
+        option_b = $3,
+        option_c = $4,
+        option_d = $5,
+        correct_answer = $6,
+        explanation = $7
+      WHERE id = $8
+      RETURNING *
+      `,
+      [
+        question,
+        option_a,
+        option_b,
+        option_c,
+        option_d,
+        correct_answer,
+        explanation,
+        id
+      ]
+    );
+
+    res.status(200).json(result.rows[0]);
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Server error"
+    });
+  }
+};
+
+
+const deleteQuestion = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    await pool.query(
+      `
+      DELETE FROM questions
+      WHERE id = $1
+      `,
+      [id]
+    );
+
+    res.status(200).json({
+      message: "Question deleted"
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Server error"
+    });
+  }
+};
+
+
 module.exports = {
   createQuiz,
   createQuestion,
+  updateQuestion,
+  deleteQuestion,
+  getQuestionsForAdmin,
   getQuizByModule,
   submitQuiz,
   getQuizReview

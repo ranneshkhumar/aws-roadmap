@@ -4,6 +4,9 @@ const {
   createQuiz,
   createQuestion,
   getQuizByModule,
+  getQuestionsForAdmin,
+  updateQuestion,
+  deleteQuestion,
   submitQuiz,
   getQuizReview
 } = require("../controllers/quizController");
@@ -32,6 +35,30 @@ router.post(
   createQuestion
 );
 
+
+router.put(
+  "/question/:id",
+  protect,
+  allowRoles("CORE"),
+  updateQuestion
+);
+
+router.delete(
+  "/question/:id",
+  protect,
+  allowRoles("CORE"),
+  deleteQuestion
+);
+
+router.get(
+  "/admin/:quizId/questions",
+  protect,
+  allowRoles("CORE"),
+  getQuestionsForAdmin
+);
+
+
+
 router.get(
   "/module/:moduleId",
   protect,
@@ -49,4 +76,7 @@ router.post(
   protect,
   submitQuiz
 );
+
+
+
 module.exports = router;
